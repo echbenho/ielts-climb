@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Tiến độ & bài nộp: mỗi người chỉ đọc/ghi được dữ liệu của chính mình
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // Nội dung bài tập Prep: CHỈ email của bạn đọc/ghi được
+    match /content/{lessonId} {
+      allow read, write: if request.auth != null
+        && request.auth.token.email == "gacmai02@gmail.com"
+        && request.auth.token.email_verified == true;
+    }
+  }
+}
