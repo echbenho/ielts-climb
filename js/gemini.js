@@ -74,11 +74,15 @@ Người học là người Việt. Nhận xét bằng tiếng Việt, dễ hi�
       return call(parts, SYS);
     },
 
-    // Tra từ theo ngữ cảnh (dùng model nhanh)
-    async lookup(word, context) {
-      return call([{ text: `Tra từ/cụm từ tiếng Anh "${word}"${context ? ` trong câu: "${context}"` : ''}.
-Trả về JSON {"word":string,"ipa":string,"pos":string,"meaning_vi":string,"definition_en":string,"example":string,"example_vi":string}
-"meaning_vi": nghĩa tiếng Việt ngắn gọn ĐÚNG THEO NGỮ CẢNH câu trên; "example": 1 câu ví dụ đơn giản khác.` }], 'Bạn là từ điển Anh-Việt cho người học IELTS. Chỉ trả JSON.', true);
+    // Kiểm tra bài tập Writing không có đáp án
+    async checkExercise({ instructions, text, free }) {
+      const schema = '{"score":number,"total":number,"items":[{"n":string,"user":string,"correct":string,"ok":boolean,"explain_vi":string}],"summary_vi":string}';
+      return call([{ text: `Đây là một bài tập trong khóa luyện IELTS Writing. Hãy tự giải bài tập, rồi đối chiếu với câu trả lời của người học.
+YÊU CẦU: ${instructions || ''}
+NỘI DUNG (chỗ người học điền nằm trong [[...]], "[[…]]" là bỏ trống; dòng có "◀ (người học chọn)" là phương án họ chọn):
+${text}
+${free ? '\nCÂU TRẢ LỜI/GHI CHÚ THÊM CỦA NGƯỜI HỌC:\n' + free : ''}
+Với mỗi câu/ô trống: "n" là số thứ tự hoặc nhãn câu, "user" là câu trả lời của người học (rỗng nếu bỏ trống), "correct" là đáp án đúng (với câu viết lại/dịch: một đáp án mẫu tốt), "ok" đúng/sai (chấp nhận cách viết khác nếu đúng ngữ pháp và đúng ý), "explain_vi" giải thích ngắn bằng tiếng Việt. Trả về JSON theo schema: ${schema}` }], 'Bạn là giáo viên IELTS Writing cho người Việt. Chính xác, ngắn gọn. Chỉ trả JSON.');
     },
 
     async explain(question, userAnswer, correct) {

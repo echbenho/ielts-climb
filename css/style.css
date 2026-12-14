@@ -169,3 +169,10 @@ mark.hl{background:var(--butter);border-bottom:2px solid #e5a800;border-radius:3
 .set-explain{margin-top:14px;border:2px dashed var(--ink);border-radius:14px;padding:10px 14px;background:var(--sage)}
 .set-explain summary{font-weight:800;cursor:pointer}
 .set-explain>div{margin-top:8px;max-height:420px;overflow:auto}
+
+.ai-text{font-size:.95rem;line-height:1.9;tab-size:4}
+.ai-text .ai-gap{font-family:var(--body,inherit);min-width:90px}
+.ai-opt{cursor:pointer;border-radius:8px;padding:1px 4px}
+.ai-opt:hover{background:var(--lav)}
+.ai-opt.on{background:var(--butter);outline:2px solid var(--ink);font-weight:700}
+.ai-items{padding-left:4px;list-style:none}.ai-items li{margin:6px 0}

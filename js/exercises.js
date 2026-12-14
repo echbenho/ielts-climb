@@ -200,6 +200,7 @@
 
       case 'writing': return { node: writingQ(q, qid, num, state, lesson) };
       case 'speaking': return { node: speakingQ(q, qid, num, state, lesson) };
+      case 'aicheck': return { node: aicheckQ(q, qid, num, state, lesson) };
       default: return { node: el(`<div class="q muted">(Dạng câu hỏi chưa hỗ trợ: ${esc(q.type)})</div>`) };
     }
   }
@@ -220,10 +221,52 @@
       <p class="muted" style="font-size:.82rem;margin:6px 0 0">Điểm AI chỉ mang tính tham khảo.</p></div>`;
   }
 
+  // Bài tập không có đáp án trong file gốc (khóa Writing): điền rồi để AI kiểm tra
+  function aicheckQ(q, qid, num, state, lesson) {
+    const saved = state.answers[qid] || {}; const gaps = saved.g || [], picks = saved.p || [];
+    let gi = 0, li = 0;
+    const lines = q.text.replace(/\n{2,}/g, '\n').split('\n');
+    const body = lines.map(line => {
+      const idx = li++;
+      const opt = /^\s*[A-H]\.\s+\S/.test(line);
+      let h = esc(line).replace(/_{3,}/g, () => { const i = gi++; return `<input class="gap ai-gap" data-i="${i}" value="${esc(gaps[i] || '')}" autocomplete="off" spellcheck="false">`; });
+      return opt ? `<span class="ai-opt${picks.includes(idx) ? ' on' : ''}" data-l="${idx}">${h}</span>` : h;
+    }).join('\n');
+    const node = el(`<div class="q"><div><span class="qn">${esc(num)}</span><span class="pill bg-lav">Luyện tập · AI kiểm tra</span></div>
+      ${q.instructions ? `<p><b>${md(q.instructions)}</b></p>` : ''}
+      <div class="passage ai-text" style="max-height:none">${body}</div>
+      ${/\bA\./.test(q.text) ? '<p class="muted" style="font-size:.88rem;margin:4px 0">Bấm vào phương án để chọn.</p>' : ''}
+      <textarea class="ai-free" placeholder="${gi || /\n\s*A\.\s/.test(q.text) ? 'Ghi chú / câu trả lời thêm (không bắt buộc)…' : 'Viết câu trả lời của bạn ở đây (vd: 1-b, 2-a… hoặc câu viết lại)…'}" style="min-height:${gi || /\n\s*A\.\s/.test(q.text) ? 60 : 120}px"></textarea>
+      <div class="row mt"><span class="muted" style="font-size:.88rem">File gốc không có đáp án, AI sẽ kiểm tra và giải thích.</span><button class="btn lav" style="margin-left:auto">🐱 Kiểm tra bằng AI</button></div><div class="res"></div></div>`);
+    const ta = node.querySelector('.ai-free'), res = node.querySelector('.res'), btn = node.querySelector('.btn.lav');
+    ta.value = saved.f || '';
+    const save = () => { const g = [...node.querySelectorAll('.ai-gap')].map(x => x.value); const p = [...node.querySelectorAll('.ai-opt.on')].map(x => +x.dataset.l); state.answers[qid] = { g, p, f: ta.value }; clearTimeout(node._t); node._t = setTimeout(() => state.persist && state.persist(), 1200); };
+    node.querySelectorAll('.ai-gap').forEach(x => x.oninput = save); ta.oninput = save;
+    node.querySelectorAll('.ai-opt').forEach(x => x.onclick = () => { x.classList.toggle('on'); save(); });
+    const last = Store.submissions(lesson.id, qid)[0]; if (last && last.result) res.innerHTML = checkResult(last.result);
+    btn.onclick = async () => {
+      const gv = [...node.querySelectorAll('.ai-gap')].map(x => x.value.trim()); let k = 0;
+      const filled = lines.map((line, i) => { const base = line.replace(/_{3,}/g, () => '[[' + (gv[k++] || '…') + ']]'); return node.querySelector(`.ai-opt[data-l="${i}"].on`) ? base + '   ◀ (người học chọn)' : base; }).join('\n');
+      if (!/\[\[[^…\]]/.test(filled) && !/người học chọn/.test(filled) && ta.value.trim().length < 3) return toast('Bạn chưa làm câu nào.');
+      btn.disabled = true; btn.textContent = '⏳ Đang kiểm tra…';
+      try { const r = await Gemini.checkExercise({ instructions: q.instructions, text: filled, free: ta.value }); res.innerHTML = checkResult(r); await Store.saveSubmission(lesson.id, qid, { result: r }); state.persist && state.persist(); }
+      catch (e) { res.innerHTML = `<div class="explain">⚠ ${esc(e.message)}</div>`; }
+      btn.disabled = false; btn.textContent = '🐱 Kiểm tra bằng AI';
+    };
+    return node;
+  }
+  function checkResult(r) {
+    const items = (r.items || []).map(it => `<li class="${it.ok ? 'ok' : 'bad'}">${it.ok ? '✅' : '❌'} <b>${esc(it.n)}</b> ${it.user ? `<s style="${it.ok ? 'text-decoration:none' : ''}">${esc(it.user)}</s>` : ''} ${it.ok ? '' : '→ <b>' + esc(it.correct) + '</b>'}${it.explain_vi ? `<br><span class="muted">${esc(it.explain_vi)}</span>` : ''}</li>`).join('');
+    return `<div class="ai-box"><div class="row"><h4>🐱 Kết quả kiểm tra</h4>${r.total ? `<span class="band" style="font-size:1.5rem">${esc(r.score)}/${esc(r.total)}</span>` : ''}</div>
+      ${items ? `<ul class="ai-items">${items}</ul>` : ''}${r.summary_vi ? `<p>${md(r.summary_vi)}</p>` : ''}
+      <p class="muted" style="font-size:.82rem;margin:6px 0 0">Đáp án do AI soạn, chỉ mang tính tham khảo.</p></div>`;
+  }
+
   function writingQ(q, qid, num, state, lesson) {
     const node = el(`<div class="q"><div><span class="qn">${esc(num)}</span><span class="pill bg-lav">Writing Task ${q.task || 2}</span></div>
       <p>${md(q.prompt)}</p><div class="wimg"></div>
       <textarea placeholder="Viết bài của bạn ở đây…"></textarea>
+      ${q.sample ? `<details class="mt"><summary><b>📄 Bài mẫu tham khảo</b> <span class="muted">(xem sau khi viết)</span></summary><div class="passage" style="max-height:none">${esc(q.sample)}</div></details>` : ''}
       <div class="row mt"><span class="pill wc">0 từ</span><span class="muted">Tối thiểu ${q.minWords || (q.task === 1 ? 150 : 250)} từ</span>
       <button class="btn lav" style="margin-left:auto">🐱 Chấm bằng AI</button></div><div class="res"></div></div>`);
     const ta = node.querySelector('textarea'), wc = node.querySelector('.wc'), res = node.querySelector('.res'), btn = node.querySelector('button');

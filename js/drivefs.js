@@ -53,7 +53,7 @@
     async textByName(name) {
       const tok = await Store.driveToken();
       const q = encodeURIComponent(`name='${name}' and trashed=false`);
-      const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&pageSize=1`, { headers: { Authorization: 'Bearer ' + tok } });
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&orderBy=modifiedTime%20desc&pageSize=1`, { headers: { Authorization: 'Bearer ' + tok } });
       const j = await r.json(); const id = j.files && j.files[0] && j.files[0].id;
       return id ? (await fetchBlob(id)).text() : null;
     },
