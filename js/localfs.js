@@ -46,7 +46,7 @@
       for (let i = 0; i < segments.length; i++) {
         const want = norm(segments[i]); const last = i === segments.length - 1;
         let found = null;
-        try { found = last ? await dir.getFileHandle(segments[i]) : await dir.getDirectoryHandle(segments[i]); } catch {}
+        for (const nm of [segments[i], segments[i] + ' ']) { if (found) break; try { found = last ? await dir.getFileHandle(nm) : await dir.getDirectoryHandle(nm); } catch {} }
         if (!found) for await (const [name, h] of dir.entries()) { if (norm(name) === want && (h.kind === 'file') === last) { found = h; break; } }
         if (!found) throw new Error('Không tìm thấy: ' + segments.slice(0, i + 1).join(' / '));
         dir = found;
@@ -61,7 +61,7 @@
       if (idx >= 0) segments = segments.slice(idx + 1);
       for (const s of segments) {
         let found = null;
-        try { found = await dir.getDirectoryHandle(s); } catch {}
+        for (const nm of [s, s + ' ']) { if (found) break; try { found = await dir.getDirectoryHandle(nm); } catch {} }
         if (!found) for await (const [name, h] of dir.entries()) { if (h.kind === 'directory' && norm(name) === norm(s)) { found = h; break; } }
         if (!found) throw new Error('Không tìm thấy thư mục: ' + s);
         dir = found;
