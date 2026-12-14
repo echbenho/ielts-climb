@@ -293,6 +293,7 @@
       <p>${md(q.prompt)}</p>${cue}
       <div class="row"><button class="btn pink rec-btn">🎙 Bắt đầu nói</button><span class="rec-state muted"></span></div>
       <audio controls style="width:100%;margin-top:10px" hidden></audio>
+      ${q.sample ? `<details class="mt"><summary><b>💬 Câu trả lời mẫu</b></summary><div class="passage" style="max-height:none">${md(q.sample)}</div></details>` : ''}
       <div class="row mt"><button class="btn lav grade" disabled>🐱 Chấm bằng AI</button></div><div class="res"></div></div>`);
     const recBtn = node.querySelector('.rec-btn'), st = node.querySelector('.rec-state'), au = node.querySelector('audio'), g = node.querySelector('.grade'), res = node.querySelector('.res');
     let rec = null, clip = null, timer = null;
