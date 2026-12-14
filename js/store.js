@@ -30,7 +30,7 @@
     async signIn() {
       if (!hasFb) { toast('Chưa cấu hình Firebase. Xem Cài đặt.'); return; }
       const p = new firebase.auth.GoogleAuthProvider();
-      p.addScope('https://www.googleapis.com/auth/drive.metadata.readonly');
+      p.addScope('https://www.googleapis.com/auth/drive.readonly');
       const r = await auth.signInWithPopup(p);
       if (r.credential && r.credential.accessToken) sessionStorage.setItem('gtoken', JSON.stringify({ t: r.credential.accessToken, at: Date.now() }));
     },
@@ -40,7 +40,7 @@
       try { const g = JSON.parse(sessionStorage.getItem('gtoken')); if (g && Date.now() - g.at < 50 * 60e3) return g.t; } catch {}
       if (!hasFb || !auth.currentUser) throw new Error('Cần đăng nhập Google trước');
       const p = new firebase.auth.GoogleAuthProvider();
-      p.addScope('https://www.googleapis.com/auth/drive.metadata.readonly');
+      p.addScope('https://www.googleapis.com/auth/drive.readonly');
       p.setCustomParameters({ prompt: 'consent' });
       const r = await auth.currentUser.reauthenticateWithPopup(p);
       sessionStorage.setItem('gtoken', JSON.stringify({ t: r.credential.accessToken, at: Date.now() }));

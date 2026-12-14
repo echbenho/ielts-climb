@@ -12,7 +12,7 @@
   async function mediaUrl(lesson, rel) {
     if (/^(https?:|data:)/.test(rel)) return rel;
     const segs = [window.CURRICULUM_ROOT_FOR(lesson), ...lesson.dir.split('/'), ...rel.split('/')];
-    return LocalFS.url(segs);
+    return FS.url(segs);
   }
 
   function render(host, content, lesson) {
@@ -26,7 +26,7 @@
       if (set.instructions) box.append(el(`<div class="instr">${md(set.instructions)}</div>`));
       if (set.image) {
         const im = el(`<div class="viewer mb"><div class="muted" style="padding:10px">Đang mở ảnh…</div></div>`); box.append(im);
-        mediaUrl(lesson, set.image).then(u => im.innerHTML = `<img src="${u}" alt="">`).catch(e => im.innerHTML = `<div class="muted" style="padding:10px">⚠ ${esc(e.message)} – hãy chọn thư mục khóa học ở trên.</div>`);
+        mediaUrl(lesson, set.image).then(u => im.innerHTML = `<img src="${u}" alt="">`).catch(e => im.innerHTML = `<div class="muted" style="padding:10px">⚠ ${esc(e.message)}</div>`);
       }
       if (set.audio) {
         const au = el(`<div class="mb"><audio controls preload="none" style="width:100%"></audio></div>`); box.append(au);

@@ -52,12 +52,22 @@
     return viewHome();
   }
 
-  function folderBanner() {
-    if (!LocalFS.supported) return `<div class="card bg-pink mb">⚠ Trình duyệt này không mở được video trên máy. Hãy dùng <b>Chrome</b> hoặc <b>Edge</b> trên laptop.</div>`;
-    if (LocalFS.ready) return '';
-    return `<div class="card bg-butter mb row"><div style="flex:1"><b>Chọn thư mục khóa học một lần</b> để xem video và file gốc ngay trên web.<br><span class="muted">Chọn thư mục <span class="kbd">KHÓA HỌC IELTS PREP</span> trên ổ F:. Video không bị tải lên mạng.</span></div><button class="btn primary" data-pick>📁 Chọn thư mục</button></div>`;
+  async function runScan(msgEl) {
+    const map = await scanDrive(m => { if (msgEl) msgEl.textContent = m; });
+    await Store.saveDriveMap(map); return map;
   }
+  function folderBanner() {
+    if (!Store.user) return `<div class="card bg-butter mb row"><div style="flex:1"><b>Đăng nhập Google</b> để mở video, file nghe và tài liệu từ Drive của bạn, trên máy nào cũng được.</div><button class="btn primary" data-signin>Đăng nhập Google</button></div>`;
+    if (!DriveFS.ready) return `<div class="card bg-butter mb row"><div style="flex:1"><b>Quét thư mục Drive một lần</b> để web tìm thấy video và tài liệu. <span class="muted" data-scanmsg></span></div><button class="btn primary" data-scan>🔄 Quét Drive</button></div>`;
+    return '';
+  }
+
   function bindPick(root) {
+    root.querySelectorAll('[data-signin]').forEach(b => b.onclick = () => Store.signIn().catch(e => toast(e.message)));
+    root.querySelectorAll('[data-scan]').forEach(b => b.onclick = async () => {
+      b.disabled = true; const m = root.querySelector('[data-scanmsg]');
+      try { const map = await runScan(m); toast(`Đã nối ${Object.keys(map.__files).length} file từ Drive`); route(); } catch (e) { toast(e.message); if (m) m.textContent = '⚠ ' + e.message; b.disabled = false; }
+    });
     root.querySelectorAll('[data-pick]').forEach(b => b.onclick = async () => {
       try { await LocalFS.pick(); toast('Đã kết nối thư mục: ' + LocalFS.rootName); route(); } catch (e) { if (e.name !== 'AbortError') toast(e.message); }
     });
@@ -139,7 +149,7 @@
       const v = l.videos[+ch.dataset.v];
       const did = Store.driveMap()[l.id + '|' + v.name] || v.drive;
       const src = Store.setting('vsrc') || 'auto';
-      if (did && (src === 'drive' || (src === 'auto' && !LocalFS.ready))) {
+      if (did && src !== 'local') {
         vbox.innerHTML = `<iframe src="https://drive.google.com/file/d/${did}/preview" allow="autoplay; fullscreen" allowfullscreen style="width:100%;height:100%;border:0"></iframe>`;
         return;
       }
@@ -149,17 +159,17 @@
         const vid = vbox.querySelector('video');
         const key = 'pos:' + l.id + ':' + v.name; const pos = Store.setting(key); if (pos) vid.currentTime = pos;
         vid.ontimeupdate = () => { if (vid.currentTime % 5 < 0.3) Store.setting(key, vid.currentTime); if (vid.duration && vid.currentTime / vid.duration > 0.9 && !Store.getProgress(l.id)?.videoDone) { Store.saveProgress(l.id, { videoDone: true }); const cb = $app.querySelector('#vdone'); if (cb) cb.checked = true; } };
-      } catch (e) { vbox.innerHTML = `<div class="ph">⚠ ${esc(e.message)}<br><br><button class="btn butter" data-pick>📁 Chọn thư mục khóa học</button></div>`; bindPick(vbox); }
+      } catch (e) { vbox.innerHTML = `<div class="ph">⚠ Chưa tìm thấy video này trên Drive.<br><span class="muted">Vào Cài đặt → 🔄 Quét lại thư mục Drive.</span></div>`; }
     });
     const vs = $app.querySelector('#vsrc');
     if (vs) { vs.value = Store.setting('vsrc') || 'auto'; vs.onchange = () => { Store.setting('vsrc', vs.value); const a = $app.querySelector('[data-v].active'); if (a) a.click(); }; }
-    if (l.videos.length && (LocalFS.ready || l.videos[0].drive)) $app.querySelector('[data-v]').click();
+    if (l.videos.length) $app.querySelector('[data-v]').click();
     const vd = $app.querySelector('#vdone'); if (vd) vd.onchange = () => Store.saveProgress(l.id, { videoDone: vd.checked });
 
     // audio
     const ap = $app.querySelector('#aplayer');
     $app.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
-      try { ap.src = await LocalFS.url([...base, ...l.audios[+b.dataset.a].name.split('/')]); ap.hidden = false; ap.play(); } catch (e) { toast(e.message); }
+      try { ap.src = await FS.url([...base, ...l.audios[+b.dataset.a].name.split('/')]); ap.hidden = false; ap.play(); } catch (e) { toast(e.message); }
     });
 
     // docs
@@ -167,21 +177,21 @@
     const openDoc = async (segs, name) => {
       try {
         viewer.innerHTML = `<div class="viewer"><div style="padding:12px" class="muted">Đang mở…</div></div>`;
-        const u = await LocalFS.url(segs);
+        const u = /\.docx$/i.test(name) ? '' : await FS.url(segs);
         if (/\.pdf$/i.test(name)) viewer.innerHTML = `<div class="viewer"><iframe src="${u}"></iframe></div>`;
         else if (/\.(png|jpe?g|gif|webp)$/i.test(name)) viewer.innerHTML = `<div class="viewer"><img src="${u}"></div>`;
         else if (/\.docx$/i.test(name)) {
           await loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js');
-          const buf = await (await LocalFS.getFile(segs)).arrayBuffer();
+          const buf = await (await FS.getFile(segs)).arrayBuffer();
           const r = await mammoth.convertToHtml({ arrayBuffer: buf });
           viewer.innerHTML = `<div class="viewer" style="padding:16px;max-height:70vh;overflow:auto">${r.value}</div>`;
         } else viewer.innerHTML = `<div class="viewer" style="padding:12px"><a class="btn" href="${u}" download="${esc(name)}">⬇ Tải ${esc(name)}</a></div>`;
       } catch (e) { viewer.innerHTML = `<div class="viewer" style="padding:12px">⚠ ${esc(e.message)}</div>`; }
     };
     $app.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const d = l.docs[+b.dataset.d]; openDoc([...base, ...d.name.split('/')], d.name); });
-    if (l.listDir && LocalFS.ready) {
+    if (l.listDir && FS.ready) {
       try {
-        const names = await LocalFS.list(base);
+        const names = await FS.list(base);
         const box = $app.querySelector('#docs');
         box.innerHTML = names.map(n => `<button class="file" data-n="${esc(n)}">🖼️ ${esc(n)}</button>`).join('');
         box.querySelectorAll('[data-n]').forEach(b => b.onclick = () => openDoc([...base, b.dataset.n], b.dataset.n));
@@ -205,7 +215,7 @@
     } else {
       exBox.innerHTML = `<div class="card empty"><img src="assets/logo.svg"><h3>Bài tập tương tác đang được chuẩn bị</h3>
         <p class="muted">Trong lúc chờ, bạn mở <b>file gốc</b> ở cột bên trái để làm nhé.</p>
-        ${!LocalFS.ready ? '<p class="muted">(Nếu bài đã có bài tập trên máy, hãy chọn thư mục khóa học để tải.)</p>' : ''}</div>`;
+</div>`;
     }
   }
 
@@ -270,7 +280,7 @@
     const ds = $app.querySelector('#dSync');
     if (ds) ds.onclick = async () => {
       const msg = $app.querySelector('#dMsg'); ds.disabled = true;
-      try { const map = await scanDrive(m => msg.textContent = m); await Store.saveDriveMap(map); msg.textContent = `Xong: nối được ${Object.keys(map).length} video.`; }
+      try { const map = await scanDrive(m => msg.textContent = m); await Store.saveDriveMap(map); msg.textContent = `Xong: nối được ${Object.keys(map).length - 1} video và ${Object.keys(map.__files).length} file.`; }
       catch (e) { msg.textContent = '⚠ ' + e.message; }
       ds.disabled = false;
     };
@@ -290,8 +300,8 @@
   // Quét thư mục Drive, ghép video theo đường dẫn (hoặc dung lượng file)
   async function scanDrive(log) {
     let tok = await Store.driveToken(), retried = false;
-    const norm = x => x.normalize('NFC').replace(/[／]/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
-    const files = []; const queue = [[window.DRIVE_ROOT_FOLDER, '']]; let nf = 0;
+    const norm = x => DriveFS._key([x]);
+    const files = [], all = {}; const queue = [[window.DRIVE_ROOT_FOLDER, '']]; let nf = 0;
     while (queue.length) {
       const [id, path] = queue.shift(); let page = '';
       do {
@@ -306,7 +316,7 @@
         for (const f of j.files) {
           const p = path ? path + '/' + f.name : f.name;
           if (f.mimeType === 'application/vnd.google-apps.folder') queue.push([f.id, p]);
-          else if (/^video\//.test(f.mimeType) || /\.(mp4|webm|mkv|mov)$/i.test(f.name)) files.push({ id: f.id, p: norm(p), size: +f.size || 0 });
+          else { all[DriveFS._key([p])] = f.id + '|' + f.name; if (/^video\//.test(f.mimeType) || /\.(mp4|webm|mkv|mov)$/i.test(f.name)) files.push({ id: f.id, p: norm(p), size: +f.size || 0 }); }
         }
         page = j.nextPageToken; nf++; log && log(`Đang quét… ${nf} thư mục, ${files.length} video`);
       } while (page);
@@ -320,6 +330,7 @@
       if (!f) { const c = bySize.get(v.size) || []; if (c.length === 1) f = c[0]; }
       if (f) map[l.id + '|' + v.name] = f.id;
     }));
+    map.__files = all;
     return map;
   }
 
