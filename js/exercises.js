@@ -104,7 +104,8 @@
         const inputs = [...opts.querySelectorAll('input')];
         if (saved != null) inputs.forEach((x, i) => x.checked = multi ? saved.includes(i) : saved === i);
         inputs.forEach(x => x.onchange = () => save(multi ? inputs.filter(y => y.checked).map(y => +y.value) : +x.value));
-        const ansIdx = q.type === 'tf' ? options.indexOf(String(q.answer).toUpperCase()) : q.answer;
+        const TFMAP = { T: 'TRUE', F: 'FALSE', Y: 'YES', N: 'NO', NG: 'NOT GIVEN' };
+        const ansIdx = q.type === 'tf' ? options.indexOf(TFMAP[String(q.answer).toUpperCase()] || String(q.answer).toUpperCase()) : q.answer;
         const correctSet = multi ? ansIdx : [ansIdx];
         return {
           node, hasSaved: () => saved != null,
