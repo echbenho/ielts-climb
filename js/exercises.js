@@ -119,7 +119,7 @@
         const text = q.type === 'short' ? `${q.q ? '' : ''}___` : (q.text || q.q);
         let k = 0;
         const html = md(String(text).replace(/_{3,}|\{\d+\}/g, '\u0001')).replace(/\u0001/g, () => `<input class="gap" data-k="${k++}" type="text" autocomplete="off" spellcheck="false">`);
-        const node = el(`<div class="q">${q.type === 'short' ? head : `<span class="qn">${esc(num)}</span>`}<span>${html}</span><div class="fb"></div></div>`);
+        const node = el(`<div class="q">${q.type === 'short' ? head : (q.q && q.text ? head.replace('<div>', '<div style="font-weight:800;margin-bottom:6px">') : `<span class="qn">${esc(num)}</span>`)}<span>${html}</span><div class="fb"></div></div>`);
         const inputs = [...node.querySelectorAll('input.gap')];
         if (q.type === 'short') inputs.forEach(i => i.style.width = '260px');
         const answers = q.type === 'short' ? [q.answers || q.answer] : (q.answers || [q.answer]);

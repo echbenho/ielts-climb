@@ -49,6 +49,14 @@
       return [];
     },
     _key: key,
+    // Tìm file bài tập theo tên ngay trên Drive (không cần quét lại)
+    async textByName(name) {
+      const tok = await Store.driveToken();
+      const q = encodeURIComponent(`name='${name}' and trashed=false`);
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&pageSize=1`, { headers: { Authorization: 'Bearer ' + tok } });
+      const j = await r.json(); const id = j.files && j.files[0] && j.files[0].id;
+      return id ? (await fetchBlob(id)).text() : null;
+    },
   };
   const FS = DriveFS;
   window.DriveFS = DriveFS; window.FS = FS;

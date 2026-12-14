@@ -208,7 +208,7 @@
     if (contentCache[l.id]) return contentCache[l.id];
     let c = null;
     if (Store.user) c = await Store.getContentRemote(l.id);
-    if (!c && DriveFS.has([CONTENT_DIR, l.id + '.json'])) { try { c = JSON.parse(await DriveFS.text([CONTENT_DIR, l.id + '.json'])); } catch (e) { console.warn(e); } }
+    if (!c && Store.user) { try { const t = DriveFS.has([CONTENT_DIR, l.id + '.json']) ? await DriveFS.text([CONTENT_DIR, l.id + '.json']) : await DriveFS.textByName(l.id + '.json'); if (t) c = JSON.parse(t); } catch (e) { console.warn(e); } }
     if (!c && location.protocol.startsWith('http')) { try { const r = await fetch('content/' + l.id + '.json'); if (r.ok) c = await r.json(); } catch {} }
     if (c) contentCache[l.id] = c;
     return c;
