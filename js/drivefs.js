@@ -1,5 +1,5 @@
 // Đọc file nghe, PDF, Word, ảnh từ thư mục Google Drive riêng của bạn (cần đăng nhập Google).
-// Cùng cách dùng với LocalFS: url(segs), getFile(segs), text(segs), list(segs).
+// url(segs), getFile(segs), text(segs), list(segs)
 (function () {
   const seg = s => String(s).normalize('NFC').replace(/[／]/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
   const key = segs => segs.flatMap(s => String(s).split('/')).map(seg).filter(Boolean).join('/');
@@ -50,13 +50,6 @@
     },
     _key: key,
   };
-  // FS: ưu tiên Drive (dùng được mọi máy), ổ máy chỉ là dự phòng
-  const FS = {
-    async url(segs) { if (DriveFS.has(segs)) return DriveFS.url(segs); if (LocalFS.ready) return LocalFS.url(segs); return DriveFS.url(segs); },
-    async getFile(segs) { if (DriveFS.has(segs)) return DriveFS.getFile(segs); if (LocalFS.ready) return LocalFS.getFile(segs); return DriveFS.getFile(segs); },
-    async text(segs) { return (await this.getFile(segs)).text(); },
-    async list(segs) { const a = DriveFS.ready ? await DriveFS.list(segs) : []; if (a.length || !LocalFS.ready) return a; return LocalFS.list(segs); },
-    get ready() { return DriveFS.ready || LocalFS.ready; },
-  };
+  const FS = DriveFS;
   window.DriveFS = DriveFS; window.FS = FS;
 })();
