@@ -35,11 +35,13 @@
       if (r.credential && r.credential.accessToken) sessionStorage.setItem('gtoken', JSON.stringify({ t: r.credential.accessToken, at: Date.now() }));
     },
     // Token đọc danh sách file Drive (hết hạn sau ~1 giờ thì hỏi lại)
-    async driveToken() {
+    async driveToken(force) {
+      if (force) sessionStorage.removeItem('gtoken');
       try { const g = JSON.parse(sessionStorage.getItem('gtoken')); if (g && Date.now() - g.at < 50 * 60e3) return g.t; } catch {}
       if (!hasFb || !auth.currentUser) throw new Error('Cần đăng nhập Google trước');
       const p = new firebase.auth.GoogleAuthProvider();
       p.addScope('https://www.googleapis.com/auth/drive.metadata.readonly');
+      p.setCustomParameters({ prompt: 'consent' });
       const r = await auth.currentUser.reauthenticateWithPopup(p);
       sessionStorage.setItem('gtoken', JSON.stringify({ t: r.credential.accessToken, at: Date.now() }));
       return r.credential.accessToken;

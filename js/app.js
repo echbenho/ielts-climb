@@ -289,7 +289,7 @@
 
   // Quét thư mục Drive, ghép video theo đường dẫn (hoặc dung lượng file)
   async function scanDrive(log) {
-    const tok = await Store.driveToken();
+    let tok = await Store.driveToken(), retried = false;
     const norm = x => x.normalize('NFC').replace(/[／]/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
     const files = []; const queue = [[window.DRIVE_ROOT_FOLDER, '']]; let nf = 0;
     while (queue.length) {
@@ -297,7 +297,12 @@
       do {
         const q = encodeURIComponent(`'${id}' in parents and trashed=false`);
         const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=1000&fields=nextPageToken,files(id,name,mimeType,size)${page ? '&pageToken=' + page : ''}`, { headers: { Authorization: 'Bearer ' + tok } });
-        const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'Lỗi Drive');
+        const j = await r.json();
+        if (r.status === 403 && /scope/i.test(j.error?.message || '') && !retried) {
+          retried = true; log && log('Cần cấp quyền xem Drive: hãy TICK ô quyền Drive trong cửa sổ Google…');
+          tok = await Store.driveToken(true); queue.unshift([id, path]); break;
+        }
+        if (!r.ok) throw new Error(/scope/i.test(j.error?.message || '') ? 'Chưa được cấp quyền xem Drive. Bấm quét lại và nhớ tick ô "Xem siêu dữ liệu tệp Google Drive".' : (j.error?.message || 'Lỗi Drive'));
         for (const f of j.files) {
           const p = path ? path + '/' + f.name : f.name;
           if (f.mimeType === 'application/vnd.google-apps.folder') queue.push([f.id, p]);
