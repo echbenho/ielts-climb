@@ -214,12 +214,20 @@
     }
   }
 
-  const contentCache = {};
+  const contentCache = {}, bundleCache = {};
   async function loadContent(l) {
     if (contentCache[l.id]) return contentCache[l.id];
     let c = null;
     if (Store.user) c = await Store.getContentRemote(l.id);
     if (!c && Store.user) { try { const t = DriveFS.has([CONTENT_DIR, l.id + '.json']) ? await DriveFS.text([CONTENT_DIR, l.id + '.json']) : await DriveFS.textByName(l.id + '.json'); if (t) c = JSON.parse(t); } catch (e) { console.warn(e); } }
+    if (!c && Store.user) {
+      // Bài tập gom theo khóa: course-<id>.json = { lessonId: {sets:[...]}, ... }
+      const name = 'course-' + l.course.id + '.json';
+      try {
+        if (!bundleCache[name]) bundleCache[name] = (DriveFS.has([CONTENT_DIR, name]) ? DriveFS.text([CONTENT_DIR, name]) : DriveFS.textByName(name)).then(t => t ? JSON.parse(t) : {});
+        c = (await bundleCache[name])[l.id] || null;
+      } catch (e) { console.warn(e); delete bundleCache[name]; }
+    }
     if (!c && location.protocol.startsWith('http')) { try { const r = await fetch('content/' + l.id + '.json'); if (r.ok) c = await r.json(); } catch {} }
     if (c) contentCache[l.id] = c;
     return c;

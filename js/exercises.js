@@ -54,6 +54,11 @@
         bCheck.onclick = () => { doCheck(false); toast(`Bộ ${si + 1}: đúng ${set._score[0]}/${set._score[1]}`); };
         bReset.onclick = () => { objective.forEach(o => o.reset()); sc.textContent = ''; set._score = null; persist(); };
         box.append(foot);
+        if (set.explain) {
+          const ex = el(`<details class="set-explain" hidden><summary>💡 Giải thích & dịch nghĩa</summary><div>${md(set.explain)}</div></details>`); box.append(ex);
+          bCheck.addEventListener('click', () => { ex.hidden = false; });
+          if (objective.some(o => o.hasSaved && o.hasSaved())) ex.hidden = false;
+        }
         state.checkers.push({ set, doCheck });
         if (objective.some(o => o.hasSaved && o.hasSaved())) setTimeout(() => doCheck(true), 0);
       }
