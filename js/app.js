@@ -239,13 +239,9 @@
 
   // ---- Stats ----
   function viewStats() {
-    const prog = Store.allProgress();
-    const recent = Object.entries(prog).filter(([id]) => lessons[id]).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0)).slice(0, 12);
     $app.innerHTML = `<h2>📈 Tiến độ leo núi</h2>
       <div class="grid g2">${C.levels.map((lv, i) => { const s = levelStats(lv); return `<div class="card ${LEVEL_BG[i]}"><h3>${i + 1}. ${esc(lv.title)}</h3><b>${s.done}/${s.total} bài · ${s.pct}%</b>${bar(s.pct)}
-        <div class="mt">${lv.courses.map(c => { const cs = courseStats(c); return `<div class="row" style="justify-content:space-between;font-weight:700;font-size:.92rem"><a href="#/c/${c.id}">${esc(c.title)}</a><span>${cs.done}/${cs.total}</span></div>`; }).join('')}</div></div>`; }).join('')}</div>
-      <h3 class="mt">🕒 Học gần đây</h3>
-      <div class="path">${recent.map(([id, p]) => `<a class="card step ${p.status || ''}" href="#/l/${id}"><div class="dot">${p.status === 'done' ? '✓' : '…'}</div><div><b>${esc(lessons[id].title)}</b><div class="muted" style="font-size:.88rem">${esc(lessons[id].course.title)} · ${new Date(p.updatedAt).toLocaleString('vi-VN')}</div></div><div class="meta">${p.total ? `<span class="pill">${p.score}/${p.total}</span>` : ''}</div></a>`).join('') || '<p class="muted">Chưa có bài nào.</p>'}</div>`;
+        <div class="mt">${lv.courses.map(c => { const cs = courseStats(c); return `<div class="row" style="justify-content:space-between;font-weight:700;font-size:.92rem"><a href="#/c/${c.id}">${esc(c.title)}</a><span>${cs.done}/${cs.total}</span></div>`; }).join('')}</div></div>`; }).join('')}</div>`;
   }
 
   // ---- Settings ----
@@ -264,7 +260,7 @@
       </div>
 
       <section class="card set">
-        <div class="set-h"><span class="set-ic bg-sky">🐱</span><div><h3>Trợ lý AI Gemini</h3><div class="muted">Chấm Speaking & Writing, tra nghĩa theo ngữ cảnh</div></div>
+        <div class="set-h"><span class="set-ic bg-sky">🐱</span><div><h3>Trợ lý AI Gemini</h3><div class="muted">Chấm Speaking & Writing</div></div>
           <span class="pill ${key ? 'bg-mint' : 'bg-pink'}" id="gBadge">${key ? 'Đã kết nối' : 'Chưa kết nối'}</span></div>
         ${key ? '' : `<ol class="steps">
           <li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><b>aistudio.google.com/apikey</b></a> (đăng nhập bằng Gmail của bạn).</li>

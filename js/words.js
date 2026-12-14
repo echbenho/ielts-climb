@@ -18,7 +18,6 @@
 
     // ---------- Tra nghĩa ----------
     async lookup(word, context) {
-      if (window.Gemini && Gemini.ready) { try { const r = await Gemini.lookup(word, context); if (r && r.meaning_vi) return Object.assign({ word, src: 'Gemini' }, r); } catch (e) { console.warn(e); } }
       const out = { word, src: 'Từ điển' };
       const tasks = [];
       if (/^[a-zA-Z'-]+$/.test(word)) tasks.push(fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word.toLowerCase())).then(r => r.ok ? r.json() : null).then(j => {
