@@ -31,10 +31,19 @@
     const u = Store.user;
     if (!Store.enabled) { box.innerHTML = `<span class="pill bg-butter" title="Tiến độ đang lưu trong trình duyệt này">Chế độ trên máy</span>`; return; }
     if (u) {
-      box.innerHTML = `<span class="muted" style="font-weight:700">${esc(u.displayName || u.email)}</span>${u.photoURL ? `<img class="avatar" src="${esc(u.photoURL)}" referrerpolicy="no-referrer">` : ''}<button class="btn sm" id="bOut">Đăng xuất</button>`;
+      const nW = Words.all().length;
+      box.innerHTML = `<div class="acct"><button class="acct-btn" id="acBtn" aria-haspopup="true">${u.photoURL ? `<img class="avatar" src="${esc(u.photoURL)}" referrerpolicy="no-referrer">` : '<span class="avatar ph-av">🐱</span>'}<span class="caret">▾</span></button>
+        <div class="acct-menu card" id="acMenu" hidden>
+          <div class="acct-head">${u.photoURL ? `<img class="avatar" src="${esc(u.photoURL)}" referrerpolicy="no-referrer">` : ''}<div><b>${esc(u.displayName || 'Bạn')}</b><div class="muted" style="font-size:.85rem">${esc(u.email)}</div></div></div>
+          <a href="#/stats">📈 Tiến độ</a><a href="#/words">📒 Sổ từ <span class="pill">${nW}</span></a><a href="#/settings">⚙️ Cài đặt${Gemini.ready ? '' : ' <span class="pill bg-pink">Gemini</span>'}</a>
+          <button id="bOut">🚪 Đăng xuất</button></div></div>`;
+      const btn = box.querySelector('#acBtn'), menu = box.querySelector('#acMenu');
+      btn.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; };
+      menu.onclick = e => { if (e.target.closest('a')) menu.hidden = true; };
+      document.addEventListener('click', e => { if (!e.target.closest('.acct')) menu.hidden = true; });
       box.querySelector('#bOut').onclick = () => Store.signOut();
     } else {
-      box.innerHTML = `<button class="btn primary sm" id="bIn"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="16"> Đăng nhập Google</button>`;
+      box.innerHTML = `<a class="btn sm" href="#/settings" title="Cài đặt">⚙️</a><button class="btn primary sm" id="bIn"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="16"> Đăng nhập Google</button>`;
       box.querySelector('#bIn').onclick = () => Store.signIn().catch(e => toast(e.message));
     }
   }
@@ -49,6 +58,7 @@
     if (p === 'l' && lessons[id]) return viewLesson(lessons[id]);
     if (p === 'stats') return viewStats();
     if (p === 'settings') return viewSettings();
+    if (p === 'words') return viewWords(id);
     return viewHome();
   }
 
@@ -196,6 +206,7 @@
     if (content) {
       exBox.innerHTML = '';
       Exercises.render(exBox, content, l);
+      Words.applyHighlights(exBox, l.id);
     } else {
       exBox.innerHTML = `<div class="card empty"><img src="assets/logo.svg"><h3>Bài tập tương tác đang được chuẩn bị</h3>
         <p class="muted">Trong lúc chờ, bạn mở <b>file gốc</b> ở cột bên trái để làm nhé.</p>
@@ -232,31 +243,59 @@
   // ---- Settings ----
   function viewSettings() {
     const key = Store.setting('geminiKey') || '';
-    $app.innerHTML = `<h2>⚙️ Cài đặt</h2>
-      <div class="grid g2">
-        <div class="card bg-sky"><h3>🐱 Gemini AI (chấm Speaking & Writing)</h3>
-          <p>Lấy key miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>. Key chỉ lưu trong trình duyệt này.</p>
-          <div class="row"><input type="password" id="gk" placeholder="Dán API key…" value="${esc(key)}" style="flex:1"><button class="btn primary" id="gSave">Lưu & kiểm tra</button></div>
-          <div class="row mt"><label style="font-weight:700">Model:</label><select id="gm"><option>${esc(Store.setting('geminiModel') || 'gemini-2.5-flash')}</option></select></div>
-          <p class="muted" id="gMsg"></p></div>
-        <div class="card bg-mint"><h3>👤 Tài khoản Google</h3>
-          ${Store.enabled ? (Store.user ? `<p>Đã đăng nhập: <b>${esc(Store.user.email)}</b>. Tiến độ tự đồng bộ.</p>` : '<p>Bấm "Đăng nhập Google" ở góc trên.</p>') : '<p>Chưa cấu hình Firebase nên tiến độ đang lưu trong trình duyệt này. Làm theo file <b>HUONG-DAN.md</b> để bật đăng nhập Google.</p>'}
-        </div>
-        <div class="card bg-lav"><h3>🎬 Thư mục Google Drive</h3>
-          <p>Video, file nghe, tài liệu và bài tập đều lấy từ Drive riêng của bạn. Quét lại khi bạn thêm file mới vào Drive.</p>
-          <p class="muted" id="dMsg">${(() => { let n = 0, t = 0; Object.values(lessons).forEach(l => l.videos.forEach(v => { t++; if (v.drive || Store.driveMap()[l.id + '|' + v.name]) n++; })); return `Đã nối ${n}/${t} video.`; })()}</p>
-          ${Store.user ? '<button class="btn" id="dSync">🔄 Quét lại thư mục Drive</button>' : '<p class="muted">Đăng nhập Google để quét lại thư mục Drive.</p>'}</div>
-        <div class="card bg-peach"><h3>💾 Sao lưu tiến độ</h3>
-          <div class="row"><button class="btn" id="exp">⬇ Xuất file</button><label class="btn">⬆ Nhập file<input type="file" id="imp" accept=".json" hidden></label></div></div>
-      </div>`;
+    const u = Store.user;
+    const fileCount = Object.keys(Store.driveMap().__files || {}).length;
+    const vids = (() => { let n = 0, t = 0; Object.values(lessons).forEach(l => l.videos.forEach(v => { t++; if (v.drive || Store.driveMap()[l.id + '|' + v.name]) n++; })); return [n, t]; })();
+    const cur = Store.setting('geminiModel') || 'auto';
+    $app.innerHTML = `<div class="settings">
+      <div class="card profile">
+        ${u && u.photoURL ? `<img class="avatar lg" src="${esc(u.photoURL)}" referrerpolicy="no-referrer">` : '<div class="avatar lg ph-av">🐱</div>'}
+        <div style="flex:1"><h2 style="margin:0">${esc(u ? (u.displayName || 'Bạn') : 'Chưa đăng nhập')}</h2>
+          <div class="muted">${u ? esc(u.email) + ' · Tiến độ, Sổ từ tự đồng bộ' : 'Đăng nhập Google để lưu tiến độ và mở tài liệu từ Drive'}</div></div>
+        ${u ? '<button class="btn sm" id="sOut">Đăng xuất</button>' : '<button class="btn primary" data-signin>Đăng nhập Google</button>'}
+      </div>
+
+      <section class="card set">
+        <div class="set-h"><span class="set-ic bg-sky">🐱</span><div><h3>Trợ lý AI Gemini</h3><div class="muted">Chấm Speaking & Writing, tra nghĩa theo ngữ cảnh</div></div>
+          <span class="pill ${key ? 'bg-mint' : 'bg-pink'}" id="gBadge">${key ? 'Đã kết nối' : 'Chưa kết nối'}</span></div>
+        ${key ? '' : `<ol class="steps">
+          <li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><b>aistudio.google.com/apikey</b></a> (đăng nhập bằng Gmail của bạn).</li>
+          <li>Bấm <b>Create API key</b> → chọn project <b>ielts-climb</b> (hoặc tạo mới) → bấm <b>Copy</b>.</li>
+          <li>Dán vào ô dưới và bấm <b>Lưu</b>. Miễn phí, không cần thẻ.</li></ol>`}
+        <div class="row"><input type="password" id="gk" placeholder="Dán Gemini API key (AIza…)" value="${esc(key)}" style="flex:1;min-width:220px"><button class="btn primary" id="gSave">Lưu</button></div>
+        <div class="row mt"><label style="font-weight:800">Model</label><select id="gm" style="flex:1;min-width:220px"><option value="auto">⚡ Tự động: mạnh & mới nhất (khuyên dùng)</option>${cur !== 'auto' ? `<option selected>${esc(cur)}</option>` : ''}</select></div>
+        <p class="muted" id="gMsg" style="margin-bottom:0">${key ? 'Đang kiểm tra key…' : ''}</p>
+      </section>
+
+      <section class="card set">
+        <div class="set-h"><span class="set-ic bg-lav">☁️</span><div><h3>Thư mục Google Drive</h3><div class="muted">Video, file nghe, tài liệu và bài tập lấy từ Drive của bạn</div></div></div>
+        <div class="stats3"><div><b>${vids[0]}/${vids[1]}</b><span>video</span></div><div><b>${fileCount}</b><span>file đã nối</span></div></div>
+        <p class="muted" id="dMsg">Thêm file mới vào Drive thì bấm quét lại.</p>
+        ${u ? '<button class="btn" id="dSync">🔄 Quét lại thư mục Drive</button>' : ''}
+      </section>
+
+      <section class="card set">
+        <div class="set-h"><span class="set-ic bg-peach">💾</span><div><h3>Sao lưu tiến độ</h3><div class="muted">Xuất ra file để giữ riêng, hoặc nhập lại</div></div></div>
+        <div class="row"><button class="btn" id="exp">⬇ Xuất file</button><label class="btn">⬆ Nhập file<input type="file" id="imp" accept=".json" hidden></label></div>
+      </section>
+    </div>`;
     bindBanner($app);
+    const so = $app.querySelector('#sOut'); if (so) so.onclick = () => Store.signOut();
     const gm = $app.querySelector('#gm'), gMsg = $app.querySelector('#gMsg');
-    const fill = async k => { try { const ms = await Gemini.listModels(k); const cur = Store.setting('geminiModel') || ms.find(m => /flash/.test(m) && !/lite|preview|exp/.test(m)) || ms[0]; gm.innerHTML = ms.map(m => `<option ${m === cur ? 'selected' : ''}>${esc(m)}</option>`).join(''); Store.setting('geminiModel', gm.value); gMsg.textContent = '✅ Key hoạt động. ' + ms.length + ' model khả dụng.'; } catch (e) { gMsg.textContent = '⚠ ' + e.message; } };
+    const fill = async k => {
+      try {
+        const ms = Gemini.rank(await Gemini.listModels(k)); Store.setting('geminiModels', ms);
+        const sel = Store.setting('geminiModel') || 'auto';
+        gm.innerHTML = `<option value="auto">⚡ Tự động: mạnh & mới nhất (${esc(ms[0])})</option>` + ms.map(m => `<option ${m === sel ? 'selected' : ''}>${esc(m)}</option>`).join('');
+        gMsg.innerHTML = `✅ Key hoạt động · ${ms.length} model. Hết hạn mức miễn phí của model mạnh nhất thì web tự chuyển sang model kế tiếp.`;
+        const b = $app.querySelector('#gBadge'); b.textContent = 'Đã kết nối'; b.className = 'pill bg-mint';
+      } catch (e) { gMsg.textContent = '⚠ ' + e.message; }
+    };
     if (key) fill(key);
-    $app.querySelector('#gSave').onclick = () => { const k = $app.querySelector('#gk').value.trim(); Store.setting('geminiKey', k); fill(k); };
-    gm.onchange = () => Store.setting('geminiModel', gm.value);
-    $app.querySelector('#exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(Store.allProgress(), null, 1)], { type: 'application/json' })); a.download = 'ielts-climb-tien-do.json'; a.click(); };
-    $app.querySelector('#imp').onchange = async e => { const f = e.target.files[0]; if (!f) return; const d = JSON.parse(await f.text()); for (const [k, v] of Object.entries(d)) await Store.saveProgress(k, v); toast('Đã nhập tiến độ'); };
+    $app.querySelector('#gSave').onclick = () => { const k = $app.querySelector('#gk').value.trim(); Store.setting('geminiKey', k); if (k) { toast('Đã lưu key'); fill(k); } };
+    gm.onchange = () => Store.setting('geminiModel', gm.value === 'auto' ? null : gm.value);
+    $app.querySelector('#exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ progress: Store.allProgress(), words: Store.meta('words'), highlights: Store.meta('highlights') }, null, 1)], { type: 'application/json' })); a.download = 'ielts-climb-sao-luu.json'; a.click(); };
+    $app.querySelector('#imp').onchange = async e => { const f = e.target.files[0]; if (!f) return; const d = JSON.parse(await f.text()); const pr = d.progress || d; for (const [k, v] of Object.entries(pr)) await Store.saveProgress(k, v); if (d.words) await Store.setMeta('words', Object.assign(Store.meta('words'), d.words)); toast('Đã nhập sao lưu'); };
     const ds = $app.querySelector('#dSync');
     if (ds) ds.onclick = async () => {
       const msg = $app.querySelector('#dMsg'); ds.disabled = true;
@@ -264,6 +303,53 @@
       catch (e) { msg.textContent = '⚠ ' + e.message; }
       ds.disabled = false;
     };
+  }
+
+  // ---- Sổ từ ----
+  function viewWords(mode) {
+    const all = Words.all();
+    if (mode === 'review') return viewReview(all);
+    $app.innerHTML = `<div class="row" style="justify-content:space-between"><h2>📒 Sổ từ <span class="pill bg-butter">${all.length}</span></h2>
+        <div class="row"><input type="text" id="wq" placeholder="Tìm từ…" style="min-width:200px">${all.length ? '<a class="btn primary" href="#/words/review">🃏 Ôn tập thẻ</a>' : ''}</div></div>
+      ${all.length ? '' : `<div class="card empty"><img src="assets/logo.svg"><h3>Sổ từ còn trống</h3><p class="muted">Khi làm bài, <b>bôi đen</b> một từ rồi chọn <b>⭐ Lưu từ</b> hoặc <b>📖 Tra nghĩa</b>.</p></div>`}
+      <div class="grid g3" id="wl"></div>`;
+    const wl = $app.querySelector('#wl');
+    const draw = q => {
+      const list = all.filter(w => !q || (w.word + ' ' + w.meaning_vi).toLowerCase().includes(q.toLowerCase()));
+      wl.innerHTML = list.map(w => `<div class="card word ${['', 'bg-sage', 'bg-mint', 'bg-sky', 'bg-lav', 'bg-butter'][w.box || 0]}">
+        <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h3 style="margin:0">${esc(w.word)} <button class="btn sm" data-say="${esc(w.word)}">🔊</button></h3>
+          <div class="muted">${esc(w.ipa || '')} ${w.pos ? `<i>· ${esc(w.pos)}</i>` : ''}</div></div><button class="btn sm" data-del="${esc(w.word)}" title="Xóa">🗑</button></div>
+        <p class="mean">${esc(w.meaning_vi || '')}</p>
+        ${w.context ? `<p class="ctx">“${esc(w.context)}”</p>` : ''}
+        ${w.lesson && lessons[w.lesson] ? `<a class="muted" style="font-size:.85rem" href="#/l/${w.lesson}">↪ ${esc(lessons[w.lesson].course.title)} · ${esc(lessons[w.lesson].title)}</a>` : ''}
+      </div>`).join('');
+      wl.querySelectorAll('[data-say]').forEach(b => b.onclick = () => Words.speak(b.dataset.say));
+      wl.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await Words.remove(b.dataset.del); viewWords(); });
+    };
+    draw('');
+    const wq = $app.querySelector('#wq'); if (wq) wq.oninput = () => draw(wq.value);
+  }
+  function viewReview(all) {
+    const deck = [...all].sort((a, b) => (a.box || 0) - (b.box || 0) || (a.seen || 0) - (b.seen || 0)).slice(0, 20);
+    let i = 0, flipped = false;
+    const draw = () => {
+      if (i >= deck.length) { $app.innerHTML = `<div class="card empty"><img src="assets/logo.svg"><h3>Xong lượt ôn ${deck.length} từ 🎉</h3><div class="row" style="justify-content:center"><a class="btn primary" href="#/words">Về Sổ từ</a><button class="btn" id="again">Ôn tiếp</button></div></div>`; $app.querySelector('#again').onclick = () => viewReview(Words.all()); return; }
+      const w = deck[i];
+      $app.innerHTML = `<div class="row" style="justify-content:space-between"><a href="#/words" class="muted">‹ Sổ từ</a><span class="pill">${i + 1}/${deck.length}</span></div>
+        <div class="flash card ${flipped ? 'bg-mint' : 'bg-butter'}" id="fc">
+          ${flipped ? `<h2>${esc(w.meaning_vi || '')}</h2><div class="muted">${esc(w.word)} ${esc(w.ipa || '')}</div>${w.context ? `<p class="ctx">“${esc(w.context)}”</p>` : ''}` : `<h1>${esc(w.word)}</h1><div class="muted">${esc(w.ipa || '')}</div><p class="muted">Bấm để lật thẻ</p>`}
+        </div>
+        <div class="row" style="justify-content:center">${flipped ? '<button class="btn pink" id="no">😵 Chưa nhớ</button><button class="btn primary" id="ok">😎 Đã nhớ</button>' : `<button class="btn" id="say">🔊 Nghe</button><button class="btn butter" id="flip">Lật thẻ</button>`}</div>`;
+      const fl = () => { flipped = true; draw(); };
+      $app.querySelector('#fc').onclick = () => { if (!flipped) fl(); };
+      const b = id => $app.querySelector(id);
+      if (b('#flip')) b('#flip').onclick = fl;
+      if (b('#say')) b('#say').onclick = () => Words.speak(w.word);
+      if (b('#ok')) b('#ok').onclick = async () => { await Words.review(w.word, true); i++; flipped = false; draw(); };
+      if (b('#no')) b('#no').onclick = async () => { await Words.review(w.word, false); i++; flipped = false; draw(); };
+      if (!flipped) Words.speak(w.word);
+    };
+    draw();
   }
 
   // Quét thư mục Drive, ghép video theo đường dẫn (hoặc dung lượng file)

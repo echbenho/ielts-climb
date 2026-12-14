@@ -2,20 +2,43 @@
 (function () {
   const BASE = 'https://generativelanguage.googleapis.com/v1beta';
   const key = () => Store.setting('geminiKey');
-  const model = () => Store.setting('geminiModel') || 'gemini-2.5-flash';
+  // Xếp hạng model: bản mới nhất trước, pro > flash > lite, bản chính thức trước bản preview
+  function score(n) {
+    const m = n.match(/gemini-(\d+(?:\.\d+)?)/); const v = m ? parseFloat(m[1]) : 0;
+    const tier = /flash-lite|lite/.test(n) ? 1 : /flash/.test(n) ? 2 : /pro/.test(n) ? 3 : 0;
+    return v * 100 + tier * 10 - (/preview|exp/.test(n) ? 3 : 0) - (/latest/.test(n) ? 1 : 0) - (/\d{2}-\d{2}|\d{3}$/.test(n) ? 1 : 0);
+  }
+  const rank = list => [...new Set(list)].sort((a, b) => score(b) - score(a));
+  const chosen = () => Store.setting('geminiModel') || 'auto';
+  // Danh sách model sẽ thử lần lượt (gặp lỗi hết hạn mức thì tự chuyển model kế tiếp)
+  function candidates(fast) {
+    const all = Store.setting('geminiModels') || ['gemini-2.5-pro', 'gemini-2.5-flash'];
+    if (chosen() !== 'auto') return [chosen(), ...all.filter(x => x !== chosen())];
+    if (fast) return [...all.filter(n => /flash/.test(n) && !/lite/.test(n)), ...all.filter(n => !/flash/.test(n) || /lite/.test(n))];
+    return all;
+  }
+  const model = () => Store.setting('geminiLastOk') || candidates()[0];
 
-  async function call(parts, system) {
-    if (!key()) throw new Error('Chưa có Gemini API key. Vào Cài đặt để dán key.');
+  async function call(parts, system, fast) {
+    if (!key()) throw new Error('Chưa có Gemini API key. Bấm ảnh đại diện → Cài đặt để dán key.');
+    let lastErr;
+    for (const m of candidates(fast).slice(0, 5)) {
+      try { const r = await callModel(m, parts, system); if (!fast) Store.setting('geminiLastOk', m); return r; }
+      catch (e) { lastErr = e; if (!/quota|exhausted|429|not found|404|unsupported|permission|overloaded|503/i.test(e.message)) throw e; }
+    }
+    throw lastErr;
+  }
+  async function callModel(modelName, parts, system) {
     const body = {
       contents: [{ role: 'user', parts }],
       generationConfig: { temperature: 0.3, responseMimeType: 'application/json' },
     };
     if (system) body.systemInstruction = { parts: [{ text: system }] };
-    const r = await fetch(`${BASE}/models/${encodeURIComponent(model())}:generateContent`, {
+    const r = await fetch(`${BASE}/models/${encodeURIComponent(modelName)}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key() }, body: JSON.stringify(body),
     });
     const j = await r.json();
-    if (!r.ok) throw new Error((j.error && j.error.message) || ('Lỗi Gemini ' + r.status));
+    if (!r.ok) throw new Error(((j.error && j.error.message) || '') + ' (' + r.status + ')');
     const txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
     try { return JSON.parse(txt); } catch { return { overall: null, summary_vi: txt }; }
   }
@@ -25,12 +48,13 @@ Người học là người Việt. Nhận xét bằng tiếng Việt, dễ hi�
 
   const Gemini = {
     get ready() { return !!key(); },
+    rank, get model() { return model(); },
     async listModels(k) {
       const r = await fetch(`${BASE}/models?pageSize=100`, { headers: { 'x-goog-api-key': k || key() } });
       const j = await r.json();
       if (!r.ok) throw new Error((j.error && j.error.message) || 'Key không hợp lệ');
       return (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-        .map(m => m.name.replace('models/', '')).filter(n => /gemini/.test(n) && !/embedding|tts|image|live|native-audio/.test(n));
+        .map(m => m.name.replace('models/', '')).filter(n => /gemini/.test(n) && !/embedding|tts|image|live|native-audio|computer-use|robotics|learnlm|gemma/.test(n));
     },
 
     async gradeWriting({ task, prompt, essay, imageDataUrl }) {
@@ -48,6 +72,13 @@ Người học là người Việt. Nhận xét bằng tiếng Việt, dễ hi�
         { inline_data: { mime_type: 'audio/wav', data: wavBase64 } },
       ];
       return call(parts, SYS);
+    },
+
+    // Tra từ theo ngữ cảnh (dùng model nhanh)
+    async lookup(word, context) {
+      return call([{ text: `Tra từ/cụm từ tiếng Anh "${word}"${context ? ` trong câu: "${context}"` : ''}.
+Trả về JSON {"word":string,"ipa":string,"pos":string,"meaning_vi":string,"definition_en":string,"example":string,"example_vi":string}
+"meaning_vi": nghĩa tiếng Việt ngắn gọn ĐÚNG THEO NGỮ CẢNH câu trên; "example": 1 câu ví dụ đơn giản khác.` }], 'Bạn là từ điển Anh-Việt cho người học IELTS. Chỉ trả JSON.', true);
     },
 
     async explain(question, userAnswer, correct) {

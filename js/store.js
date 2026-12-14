@@ -23,7 +23,7 @@
       try { db.enablePersistence({ synchronizeTabs: true }); } catch (e) {}
       auth.onAuthStateChanged(async u => {
         user = u;
-        if (u) { await this._pullProgress(); await this.pullDriveMap(); }
+        if (u) { await this._pullProgress(); await this.pullDriveMap(); await this._pullMeta('words'); await this._pullMeta('highlights'); }
         this._emit();
       });
     },
@@ -100,6 +100,23 @@
     async putContentRemote(lessonId, obj) {
       if (!user || !db) throw new Error('Cần đăng nhập Google');
       await db.collection('content').doc(lessonId).set({ json: JSON.stringify(obj), updatedAt: Date.now() });
+    },
+
+    // Sổ từ & đánh dấu: lưu máy + đồng bộ tài khoản
+    meta(name) { return lsGet('meta:' + name, {}); },
+    async setMeta(name, obj) {
+      lsSet('meta:' + name, obj);
+      if (user && db) { try { await db.collection('users').doc(user.uid).collection('meta').doc(name).set({ json: JSON.stringify(obj), at: Date.now() }); } catch (e) { console.warn(e); } }
+    },
+    async _pullMeta(name) {
+      try {
+        const d = await db.collection('users').doc(user.uid).collection('meta').doc(name).get();
+        const local = lsGet('meta:' + name, {});
+        const remote = d.exists ? JSON.parse(d.data().json) : {};
+        const merged = Object.assign({}, remote, local);
+        lsSet('meta:' + name, merged);
+        if (Object.keys(local).some(k => !(k in remote))) this.setMeta(name, merged);
+      } catch (e) { console.warn(e); }
     },
 
     // Cài đặt (Gemini key...) chỉ lưu trên máy này
