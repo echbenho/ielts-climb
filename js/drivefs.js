@@ -1,13 +1,13 @@
 // Đọc file nghe, PDF, Word, ảnh từ thư mục Google Drive riêng của bạn (cần đăng nhập Google).
 // url(segs), getFile(segs), text(segs), list(segs)
 (function () {
-  const seg = s => String(s).normalize('NFC').replace(/[／]/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
+  const seg = s => String(s).normalize('NFC').replace(/\u2420/g, ' ').replace(/[／]/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
   const key = segs => segs.flatMap(s => String(s).split('/')).map(seg).filter(Boolean).join('/');
   const urlCache = new Map();
   let idx = null, idxSrc = null;
   function index() {
     const m = Store.driveMap();
-    if (m !== idxSrc) { idxSrc = m; idx = new Map(Object.entries(m.__files || {})); }
+    if (m !== idxSrc) { idxSrc = m; idx = new Map(Object.entries(m.__files || {}).map(([k, v]) => [key([k]), v])); }
     return idx;
   }
   function find(segs) {
